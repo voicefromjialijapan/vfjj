@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows Balloon 提示音</title>
+<style>
+  :root {
+    --bg: #eef3f7;
+    --fg: #1d2a35;
+    --muted: #5d6f7d;
+    --accent: #2f6fa8;
+    --accent-fg: #ffffff;
+    --ring: rgba(47, 111, 168, .35);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141b21;
+      --fg: #e6edf2;
+      --muted: #8fa1af;
+      --accent: #5aa2de;
+      --accent-fg: #0e1a24;
+      --ring: rgba(90, 162, 222, .4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    text-align: center;
+    padding: 1.5rem;
+  }
+  h1 { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: .01em; }
+  #status { margin: 0; min-height: 1.5em; color: var(--muted); font-size: .95rem; }
+  #status.error { color: #c0392b; }
+
+  #play {
+    width: 9rem;
+    height: 9rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font: inherit;
+    font-size: 1.15rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 0 0 0 var(--ring);
+    transition: transform .12s ease;
+  }
+  #play:hover { transform: scale(1.04); }
+  #play:active { transform: scale(.97); }
+  #play:focus-visible { outline: 3px solid var(--fg); outline-offset: 4px; }
+  #play.playing { animation: pulse 1s ease-out infinite; }
+
+  @keyframes pulse {
+    to { box-shadow: 0 0 0 1.6rem rgba(0, 0, 0, 0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #play.playing { animation: none; box-shadow: 0 0 0 .6rem var(--ring); }
+    #play { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <h1>Windows Balloon</h1>
+  <button id="play" type="button">播放</button>
+  <p id="status" role="status" aria-live="polite">点击按钮播放声音</p>
+
+  <!-- 文件名含空格，路径里用 %20 表示；GitHub Pages 区分大小写，须与仓库中的文件名完全一致 -->
+  <audio id="sound" src="Windows%20Balloon.wav" preload="auto"></audio>
+
+  <script>
+    const audio  = document.getElementById('sound');
+    const btn    = document.getElementById('play');
+    const status = document.getElementById('status');
+
+    function setStatus(text, isError = false) {
+      status.textContent = text;
+      status.classList.toggle('error', isError);
+    }
+
+    btn.addEventListener('click', async () => {
+      audio.currentTime = 0;               // 每次点击都从头播放
+      try {
+        await audio.play();
+      } catch (err) {
+        setStatus('无法播放：' + err.message, true);
+      }
+    });
+
+    audio.addEventListener('playing', () => {
+      btn.classList.add('playing');
+      btn.textContent = '播放中';
+      setStatus('正在播放…');
+    });
+
+    audio.addEventListener('ended', () => {
+      btn.classList.remove('playing');
+      btn.textContent = '再播放一次';
+      setStatus('播放完毕');
+    });
+
+    audio.addEventListener('error', () => {
+      btn.classList.remove('playing');
+      setStatus('找不到音频文件，请确认 “Windows Balloon.wav” 在仓库根目录且文件名一致', true);
+    });
+  </script>
+</body>
+</html>
