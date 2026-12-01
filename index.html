@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Record 1</title>
+<title>Voice From Jiali Japan</title>
 <style>
   :root {
     --bg: #eef3f7;
@@ -12,6 +12,8 @@
     --accent: #2f6fa8;
     --accent-fg: #ffffff;
     --ring: rgba(47, 111, 168, .35);
+    --panel: #ffffff;
+    --panel-border: #cfdbe5;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -21,6 +23,8 @@
       --accent: #5aa2de;
       --accent-fg: #0e1a24;
       --ring: rgba(90, 162, 222, .4);
+      --panel: #1c262e;
+      --panel-border: #2d3b46;
     }
   }
   * { box-sizing: border-box; }
@@ -60,6 +64,27 @@
   #play:focus-visible { outline: 3px solid var(--fg); outline-offset: 4px; }
   #play.playing { animation: pulse 1s ease-out infinite; }
 
+  /* 字幕区域：固定高度，字幕出现/消失时页面不会跳动 */
+  #subtitle {
+    width: min(36rem, 100%);
+    min-height: 4.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: .9rem 1.2rem;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: .6rem;
+    font-size: 1.3rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  #subtitle:empty::before {
+    content: "字幕";
+    color: var(--muted);
+    font-size: .95rem;
+  }
+
   @keyframes pulse {
     to { box-shadow: 0 0 0 1.6rem rgba(0, 0, 0, 0); }
   }
@@ -70,25 +95,72 @@
 </style>
 </head>
 <body>
-  <h1>Windows Balloon</h1>
+  <h1>Record 1</h1>
   <button id="play" type="button">播放</button>
-  <p id="status" role="status" aria-live="polite">点击按钮播放录音</p>
-  <p id="status" role="status" aria-live="polite">字幕</p>
+  <div id="subtitle" aria-live="polite"></div>
+  <p id="status" role="status" aria-live="polite">点击按钮播放声音</p>
+
   <!-- 文件名含空格，路径里用 %20 表示；GitHub Pages 区分大小写，须与仓库中的文件名完全一致 -->
-  <audio id="sound" src="Windows%20Balloon.wav" preload="auto"></audio>
+  <audio id="sound" src="Alarm01.wav" preload="auto"></audio>
 
   <script>
-    const audio  = document.getElementById('sound');
-    const btn    = document.getElementById('play');
-    const status = document.getElementById('status');
+    // 字幕文件路径（放在仓库根目录，UTF-8 编码）
+    const SUBTITLE_URL = 'subtitle.txt';
+
+    const audio    = document.getElementById('sound');
+    const btn      = document.getElementById('play');
+    const status   = document.getElementById('status');
+    const subtitle = document.getElementById('subtitle');
+
+    let cues = [];          // [{ time: 秒数, text: 字幕文本 }]，按时间升序
+    let currentIndex = -1;  // 当前正在显示的字幕下标
 
     function setStatus(text, isError = false) {
       status.textContent = text;
       status.classList.toggle('error', isError);
     }
 
+    /* ---------- 字幕解析：每行形如 [HH:MM:SS] 文本 ---------- */
+    function parseSubtitles(raw) {
+      const result = [];
+      const lineRe = /^\[(\d{1,2}):(\d{2}):(\d{2})\]\s*(.*)$/;
+      raw.replace(/^\uFEFF/, '').split(/\r?\n/).forEach(line => {
+        const m = line.trim().match(lineRe);
+        if (!m) return;                       // 忽略空行和格式不符的行
+        const time = (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]);
+        result.push({ time, text: m[4] });
+      });
+      return result.sort((a, b) => a.time - b.time);
+    }
+
+    async function loadSubtitles() {
+      try {
+        const res = await fetch(SUBTITLE_URL, { cache: 'no-cache' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        cues = parseSubtitles(await res.text());
+      } catch (err) {
+        cues = [];
+        setStatus('字幕文件加载失败（' + SUBTITLE_URL + '）：' + err.message, true);
+      }
+    }
+
+    /* ---------- 根据播放进度显示字幕 ---------- */
+    function showSubtitleAt(t) {
+      // 找到时间戳 <= 当前播放时间的最后一条
+      let idx = -1;
+      for (let i = 0; i < cues.length; i++) {
+        if (cues[i].time <= t) idx = i; else break;
+      }
+      if (idx === currentIndex) return;       // 没变化就不动 DOM
+      currentIndex = idx;
+      subtitle.textContent = idx >= 0 ? cues[idx].text : '';
+    }
+
+    /* ---------- 播放控制 ---------- */
     btn.addEventListener('click', async () => {
-      audio.currentTime = 0;               // 每次点击都从头播放
+      audio.currentTime = 0;                  // 每次点击都从头播放，[00:00:00] 即播放起点
+      currentIndex = -1;
+      showSubtitleAt(0);
       try {
         await audio.play();
       } catch (err) {
@@ -102,6 +174,8 @@
       setStatus('正在播放…');
     });
 
+    audio.addEventListener('timeupdate', () => showSubtitleAt(audio.currentTime));
+
     audio.addEventListener('ended', () => {
       btn.classList.remove('playing');
       btn.textContent = '再播放一次';
@@ -110,8 +184,10 @@
 
     audio.addEventListener('error', () => {
       btn.classList.remove('playing');
-      setStatus('找不到音频文件，请确认 “Windows Balloon.wav” 在仓库根目录且文件名一致', true);
+      setStatus('找不到音频文件', true);
     });
+
+    loadSubtitles();
   </script>
 </body>
 </html>
